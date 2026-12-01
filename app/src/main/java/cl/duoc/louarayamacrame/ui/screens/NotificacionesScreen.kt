@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cl.duoc.louarayamacrame.data.CampanaEntity
 import cl.duoc.louarayamacrame.ui.components.CabeceraPantalla
+import cl.duoc.louarayamacrame.ui.components.aparecer
 import cl.duoc.louarayamacrame.ui.theme.CafeProfundo
 import cl.duoc.louarayamacrame.ui.theme.CafeSuave
 import cl.duoc.louarayamacrame.ui.theme.Terracota
@@ -63,9 +64,11 @@ fun NotificacionesScreen(campanas: List<CampanaEntity>, volver: () -> Unit) {
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(visibles, key = { it.id }) { item ->
+            itemsIndexed(visibles, key = { _, it -> it.id }) { indice, item ->
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aparecer(indice),
                     shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest

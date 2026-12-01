@@ -2,10 +2,24 @@ package cl.duoc.louarayamacrame.ui.screens
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
-import android.net.Uri
+import androidx.compose.animation.animateContentSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import cl.duoc.louarayamacrame.viewmodel.ClimaViewModel
+import cl.duoc.louarayamacrame.viewmodel.EstadoClima
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.material3.TextButton
+import java.io.File
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
@@ -71,35 +85,44 @@ private class Lugar(
     val comuna: String,
     val direccion: String,
     val x: Float,
-    val y: Float
+    val y: Float,
+    val lat: Double,
+    val lng: Double
 )
 
+// Coordenadas aproximadas de referencia; x e y se usan solo en el mapa esquemático de respaldo.
 private val lugares = listOf(
     Lugar(
         "Centro Artesanal Santa Lucía", "Feria", "Santiago Centro",
-        "Centro Artesanal Santa Lucía, Alameda 510, Santiago, Chile", 0.46f, 0.58f
+        "Centro Artesanal Santa Lucía, Alameda 510, Santiago, Chile", 0.46f, 0.58f,
+        -33.4402, -70.6437
     ),
     Lugar(
         "Pueblito Los Dominicos", "Feria", "Las Condes",
-        "Centro Artesanal Los Dominicos, Apoquindo 9085, Las Condes, Chile", 0.80f, 0.28f
+        "Centro Artesanal Los Dominicos, Apoquindo 9085, Las Condes, Chile", 0.80f, 0.28f,
+        -33.4086, -70.5356
     ),
     Lugar(
         "Centro de Arte Indígena CENWE", "Exposición", "Santiago Centro",
-        "Centro de Exposición de Arte Indígena CENWE, Cerro Santa Lucía, Santiago, Chile", 0.30f, 0.40f
+        "Centro de Exposición de Arte Indígena CENWE, Cerro Santa Lucía, Santiago, Chile", 0.30f, 0.40f,
+        -33.4415, -70.6445
     )
 )
 
 /**
- * Pantalla 5: ferias y showrooms. El mapa es un esquema dentro de la app; para ver el mapa real
- * se abre la aplicación de mapas del teléfono (igual que antes).
+ * Pantalla 5: ferias y showrooms con mapa de OpenStreetMap dentro de la app (osmdroid).
+ * No se redirige a otra aplicación. El botón inferior permite ver un mapa esquemático sin internet.
  */
 @Composable
-fun MapaFeriasScreen(volver: () -> Unit) {
+fun MapaFeriasScreen(volver: () -> Unit, clima: ClimaViewModel = viewModel()) {
     val context = LocalContext.current
+    val estadoClima by clima.estado.collectAsStateWithLifecycle()
     var ubicacion by remember { mutableStateOf("Ubicación no consultada") }
-    var aviso by remember { mutableStateOf("") }
+    var coordenadas by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var filtro by remember { mutableStateOf("Todos") }
     var seleccionado by remember { mutableStateOf(lugares.first().nombre) }
+    var esquematico by remember { mutableStateOf(false) }
+    var centrar by remember { mutableStateOf(0) }
 
     fun leerUbicacion() {
         try {
@@ -113,11 +136,12 @@ fun MapaFeriasScreen(volver: () -> Unit) {
             }
             val posicion = manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
                 ?: manager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-            ubicacion =
-                if (posicion == null) "Sin ubicación reciente. Activa la ubicación del teléfono." else "Latitud: %.4f · Longitud: %.4f".format(
-                    posicion.latitude,
-                    posicion.longitude
-                )
+            if (posicion == null) {
+                ubicacion = "Sin ubicación reciente. Activa la ubicación del teléfono."
+            } else {
+                coordenadas = posicion.latitude to posicion.longitude
+                ubicacion = "Latitud: %.4f · Longitud: %.4f".format(posicion.latitude, posicion.longitude)
+            }
         } catch (_: Exception) {
             ubicacion = "No fue posible consultar la ubicación"
         }
@@ -134,6 +158,11 @@ fun MapaFeriasScreen(volver: () -> Unit) {
     }
     val elegido = visibles.find { it.nombre == seleccionado } ?: visibles.firstOrNull()
 
+    // API externa (Open-Meteo): clima del lugar elegido. No toca los datos locales ni los microservicios.
+    LaunchedEffect(elegido?.nombre) {
+        elegido?.let { clima.cargar(it.lat, it.lng) }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -148,20 +177,33 @@ fun MapaFeriasScreen(volver: () -> Unit) {
             )
             Spacer(Modifier.height(10.dp))
         }
-        MapaEsquematico(
-            visibles = visibles,
-            seleccionado = elegido?.nombre,
-            onSeleccion = { seleccionado = it },
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(20.dp))
-        )
+        val formaMapa = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(20.dp))
+        if (esquematico) {
+            MapaEsquematico(
+                visibles = visibles,
+                seleccionado = elegido?.nombre,
+                onSeleccion = { seleccionado = it },
+                modifier = formaMapa
+            )
+        } else {
+            MapaOsm(
+                visibles = visibles,
+                seleccionado = elegido?.nombre,
+                usuario = coordenadas,
+                centrar = centrar,
+                onSeleccion = { seleccionado = it },
+                modifier = formaMapa
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp)
+                .animateContentSize()
         ) {
             if (elegido != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -174,20 +216,21 @@ fun MapaFeriasScreen(volver: () -> Unit) {
                     EtiquetaEstado(elegido.tipo)
                 }
                 Text(elegido.comuna, color = CafeSuave, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    when (val e = estadoClima) {
+                        is EstadoClima.Cargando -> "Clima: consultando…"
+                        is EstadoClima.Listo ->
+                            "Clima ahora: %.0f °C · %s · viento %.0f km/h".format(
+                                e.clima.temperatura, e.clima.descripcion, e.clima.viento
+                            )
+                        is EstadoClima.Error -> "Clima: ${e.mensaje}"
+                    },
+                    color = Terracota,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium
+                )
                 Spacer(Modifier.height(10.dp))
-                BotonMacrame("Ver ubicación en la aplicación de mapas", onClick = {
-                    val uri = Uri.parse("geo:0,0?q=${Uri.encode(elegido.direccion)}")
-                    val intent = Intent(Intent.ACTION_VIEW, uri)
-                    try {
-                        context.startActivity(intent)
-                        aviso = ""
-                    } catch (_: Exception) {
-                        aviso = "No hay una aplicación de mapas instalada."
-                    }
-                })
-            }
-            if (aviso.isNotEmpty()) {
-                Text(aviso, color = MaterialTheme.colorScheme.error)
+                BotonMacrame("Centrar en el mapa", onClick = { centrar += 1 })
             }
             Spacer(Modifier.height(8.dp))
             BotonMacrame("Consultar mi ubicación", secundario = true, onClick = {
@@ -206,8 +249,17 @@ fun MapaFeriasScreen(volver: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center
             )
+            TextButton(
+                onClick = { esquematico = !esquematico },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (esquematico) "Ver mapa de OpenStreetMap" else "Ver mapa esquemático (sin internet)",
+                    color = Terracota
+                )
+            }
             Text(
-                "Espacios artesanales reales de referencia académica. No son puntos de venta oficiales de Lou Araya Macramé.",
+                "Mapa © colaboradores de OpenStreetMap. Espacios artesanales de referencia académica, no son puntos de venta oficiales de Lou Araya Macramé.",
                 style = MaterialTheme.typography.labelSmall,
                 color = CafeSuave,
                 modifier = Modifier
@@ -217,6 +269,81 @@ fun MapaFeriasScreen(volver: () -> Unit) {
             )
         }
     }
+}
+
+/** Mapa de OpenStreetMap incrustado con osmdroid (vista nativa, sin WebView ni otra aplicación). */
+@Composable
+private fun MapaOsm(
+    visibles: List<Lugar>,
+    seleccionado: String?,
+    usuario: Pair<Double, Double>?,
+    centrar: Int,
+    onSeleccion: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val alSeleccionar by rememberUpdatedState(onSeleccion)
+    val referencia = remember { arrayOfNulls<MapView>(1) }
+
+    // Vuela hacia el lugar elegido (o al pulsar "Centrar en el mapa").
+    LaunchedEffect(seleccionado, centrar) {
+        delay(400)
+        visibles.find { it.nombre == seleccionado }?.let {
+            referencia[0]?.controller?.animateTo(GeoPoint(it.lat, it.lng), 15.0, 1200L)
+        }
+    }
+    // Vuela hacia la ubicación del usuario cuando se consulta.
+    LaunchedEffect(usuario) {
+        usuario?.let {
+            referencia[0]?.controller?.animateTo(GeoPoint(it.first, it.second), 14.0, 1200L)
+        }
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { contexto ->
+            Configuration.getInstance().apply {
+                load(contexto, contexto.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
+                userAgentValue = contexto.packageName
+                osmdroidBasePath = File(contexto.cacheDir, "osmdroid")
+                osmdroidTileCache = File(contexto.cacheDir, "osmdroid/tiles")
+            }
+            MapView(contexto).apply {
+                setTileSource(TileSourceFactory.MAPNIK)
+                setMultiTouchControls(true)
+                controller.setZoom(12.5)
+                controller.setCenter(GeoPoint(-33.43, -70.60))
+                referencia[0] = this
+            }
+        },
+        update = { mapa ->
+            mapa.overlays.clear()
+            visibles.forEach { lugar ->
+                val marcador = Marker(mapa)
+                marcador.position = GeoPoint(lugar.lat, lugar.lng)
+                marcador.title = lugar.nombre
+                marcador.snippet = lugar.comuna
+                marcador.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                marcador.setOnMarkerClickListener { pulsado, _ ->
+                    pulsado.showInfoWindow()
+                    alSeleccionar(lugar.nombre)
+                    true
+                }
+                mapa.overlays.add(marcador)
+            }
+            if (usuario != null) {
+                val yo = Marker(mapa)
+                yo.position = GeoPoint(usuario.first, usuario.second)
+                yo.title = "Tu ubicación aproximada"
+                yo.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                mapa.overlays.add(yo)
+            }
+            mapa.invalidate()
+        },
+        onRelease = { mapa ->
+            mapa.onDetach()
+            referencia[0] = null
+        }
+    )
 }
 
 @Composable

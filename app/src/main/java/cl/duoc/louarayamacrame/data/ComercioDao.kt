@@ -52,5 +52,47 @@ interface ComercioDao {
     suspend fun crearCampana(item: CampanaEntity)
     @Update
     suspend fun editarCampana(item: CampanaEntity)
+    // ----- Copia local (caché) de lo que viene de los microservicios -----
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarProductoLocal(item: ProductoEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarProductosLocal(items: List<ProductoEntity>)
+    @Query("DELETE FROM productos")
+    suspend fun borrarProductos()
+    @Query("DELETE FROM favoritos WHERE productoId NOT IN (SELECT id FROM productos)")
+    suspend fun limpiarFavoritosHuerfanos()
+
+    @Transaction
+    suspend fun reemplazarProductos(items: List<ProductoEntity>) {
+        borrarProductos()
+        guardarProductosLocal(items)
+        limpiarFavoritosHuerfanos()
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarCampanaLocal(item: CampanaEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarCampanasLocal(items: List<CampanaEntity>)
+    @Query("DELETE FROM campanas")
+    suspend fun borrarCampanas()
+
+    @Transaction
+    suspend fun reemplazarCampanas(items: List<CampanaEntity>) {
+        borrarCampanas()
+        guardarCampanasLocal(items)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarSolicitudLocal(item: SolicitudEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarSolicitudesLocal(items: List<SolicitudEntity>)
+    @Query("DELETE FROM solicitudes")
+    suspend fun borrarSolicitudes()
+
+    @Transaction
+    suspend fun reemplazarSolicitudes(items: List<SolicitudEntity>) {
+        borrarSolicitudes()
+        guardarSolicitudesLocal(items)
+    }
 }
 //revisar end

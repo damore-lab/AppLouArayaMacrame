@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +52,8 @@ import cl.duoc.louarayamacrame.ui.components.CabeceraPantalla
 import cl.duoc.louarayamacrame.ui.components.CampoMacrame
 import cl.duoc.louarayamacrame.ui.components.EtiquetaEstado
 import cl.duoc.louarayamacrame.ui.components.FilaChips
+import cl.duoc.louarayamacrame.ui.components.IconoFavorito
+import cl.duoc.louarayamacrame.ui.components.aparecer
 import cl.duoc.louarayamacrame.ui.components.ImagenProducto
 import cl.duoc.louarayamacrame.ui.components.formatoPrecio
 import cl.duoc.louarayamacrame.ui.theme.CafeProfundo
@@ -64,10 +66,11 @@ fun TarjetaProducto(
     item: ProductoEntity,
     favorito: Boolean,
     onDetalle: () -> Unit,
-    onFavorito: () -> Unit
+    onFavorito: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onDetalle),
         shape = MaterialTheme.shapes.medium,
@@ -94,12 +97,7 @@ fun TarjetaProducto(
                     .clickable(onClick = onFavorito),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    if (favorito) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = if (favorito) "Quitar de favoritos" else "Agregar a favoritos",
-                    tint = Terracota,
-                    modifier = Modifier.size(20.dp)
-                )
+                IconoFavorito(favorito, tamano = 20.dp)
             }
         }
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -189,12 +187,13 @@ fun CatalogoScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(lista, key = { it.id }) { item ->
+            itemsIndexed(lista, key = { _, item -> item.id }) { indice, item ->
                 TarjetaProducto(
                     item,
                     item.id in favoritos,
                     { onDetalle(item.id) },
-                    { onFavorito(item.id) }
+                    { onFavorito(item.id) },
+                    Modifier.aparecer(indice)
                 )
             }
         }
@@ -270,11 +269,7 @@ fun DetalleScreen(
                         .clickable(onClick = onFavorito),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        if (favorito) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = if (favorito) "Quitar de favoritos" else "Agregar a favoritos",
-                        tint = Terracota
-                    )
+                    IconoFavorito(favorito, tamano = 24.dp)
                 }
             }
             Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {

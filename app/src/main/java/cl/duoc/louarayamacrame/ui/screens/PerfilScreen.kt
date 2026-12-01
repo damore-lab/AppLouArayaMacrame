@@ -2,6 +2,11 @@ package cl.duoc.louarayamacrame.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -115,7 +120,12 @@ fun PerfilScreen(
 
             Spacer(Modifier.height(18.dp))
 
-            if (editando) {
+            AnimatedVisibility(
+                visible = editando,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+              Column {
                 CampoMacrame(
                     nombre, { nombre = it }, "Nombre completo",
                     icono = Icons.Filled.Person
@@ -129,9 +139,16 @@ fun PerfilScreen(
                 BotonMacrame("Guardar cambios", onClick = { onGuardar(nombre, alias) })
                 TextButton(
                     onClick = { editando = false },
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                    modifier = Modifier.fillMaxWidth()
                 ) { Text("Cancelar", color = CafeSuave) }
-            } else {
+              }
+            }
+            AnimatedVisibility(
+                visible = !editando,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+              Column {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -156,6 +173,7 @@ fun PerfilScreen(
                 }
                 Spacer(Modifier.height(12.dp))
                 BotonMacrame("Editar perfil", onClick = { editando = true }, secundario = true)
+              }
             }
 
             if (mensaje.isNotEmpty()) {

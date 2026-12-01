@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -59,6 +59,7 @@ import cl.duoc.louarayamacrame.ui.components.EtiquetaEstado
 import cl.duoc.louarayamacrame.ui.components.FilaChips
 import cl.duoc.louarayamacrame.ui.components.IlustracionMacrame
 import cl.duoc.louarayamacrame.ui.components.ImagenProducto
+import cl.duoc.louarayamacrame.ui.components.aparecer
 import cl.duoc.louarayamacrame.ui.components.formatoPrecio
 import cl.duoc.louarayamacrame.ui.theme.CafeProfundo
 import cl.duoc.louarayamacrame.ui.theme.CafeSuave
@@ -139,9 +140,11 @@ fun ProductosAdminScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(lista, key = { it.id }) { item ->
+                itemsIndexed(lista, key = { _, it -> it.id }) { indice, item ->
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aparecer(indice),
                         shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
@@ -457,10 +460,11 @@ fun CampanasScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(visibles, key = { it.id }) { item ->
+                itemsIndexed(visibles, key = { _, it -> it.id }) { indice, item ->
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .aparecer(indice)
                             .clickable(enabled = admin) { editando = item },
                         shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(

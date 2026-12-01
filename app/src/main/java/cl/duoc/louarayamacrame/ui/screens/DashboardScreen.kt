@@ -60,6 +60,7 @@ import cl.duoc.louarayamacrame.data.ProductoEntity
 import cl.duoc.louarayamacrame.ui.components.AvatarIniciales
 import cl.duoc.louarayamacrame.ui.components.BotonMacrame
 import cl.duoc.louarayamacrame.ui.components.ImagenProducto
+import cl.duoc.louarayamacrame.ui.components.aparecer
 import cl.duoc.louarayamacrame.ui.components.formatoPrecio
 import cl.duoc.louarayamacrame.ui.theme.CafeProfundo
 import cl.duoc.louarayamacrame.ui.theme.CafeSuave
@@ -175,9 +176,11 @@ fun DashboardScreen(
             color = CafeProfundo
         )
         Spacer(Modifier.height(10.dp))
-        accesos.chunked(4).forEach { fila ->
+        accesos.chunked(4).forEachIndexed { numeroFila, fila ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aparecer(numeroFila + 1),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 fila.forEach { acceso ->
@@ -200,7 +203,10 @@ fun DashboardScreen(
                     Text("Ver todos", color = Terracota)
                 }
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyRow(
+                modifier = Modifier.aparecer(3),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 items(productos.take(6), key = { it.id }) { item ->
                     Card(
                         modifier = Modifier

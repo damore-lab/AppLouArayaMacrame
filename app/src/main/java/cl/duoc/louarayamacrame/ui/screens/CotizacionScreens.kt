@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +54,7 @@ import cl.duoc.louarayamacrame.ui.components.CampoMacrame
 import cl.duoc.louarayamacrame.ui.components.EtiquetaEstado
 import cl.duoc.louarayamacrame.ui.components.FilaChips
 import cl.duoc.louarayamacrame.ui.components.ImagenProducto
+import cl.duoc.louarayamacrame.ui.components.aparecer
 import cl.duoc.louarayamacrame.ui.components.codigoSolicitud
 import cl.duoc.louarayamacrame.ui.theme.CafeProfundo
 import cl.duoc.louarayamacrame.ui.theme.CafeSuave
@@ -300,10 +301,12 @@ fun SolicitudesScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(lista, key = { it.id }) { solicitud ->
+            itemsIndexed(lista, key = { _, it -> it.id }) { indice, solicitud ->
                 val producto = productos.find { it.id == solicitud.productoId }
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aparecer(indice),
                     shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest

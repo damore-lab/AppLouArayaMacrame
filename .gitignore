@@ -16,3 +16,7 @@ local.properties
 **/build/
 .kotlin/
 .idea/
+# Microservicios: bases de datos H2 locales y builds
+microservicios/**/data/
+microservicios/**/build/
+microservicios/**/.gradle/

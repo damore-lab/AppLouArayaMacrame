@@ -1,7 +1,23 @@
 package cl.duoc.louarayamacrame.ui.components
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -196,7 +212,7 @@ fun CampoMacrame(
     )
 }
 
-/** Botón principal terracota (o variante con borde) a todo el ancho. */
+/** Botón principal terracota (o variante con borde) a todo el ancho, con efecto al presionar. */
 @Composable
 fun BotonMacrame(
     texto: String,
@@ -207,33 +223,80 @@ fun BotonMacrame(
     peligro: Boolean = false
 ) {
     val forma = RoundedCornerShape(28.dp)
-    val alto = Modifier.heightIn(min = 52.dp)
+    val fuente = remember { MutableInteractionSource() }
+    val presionado by fuente.collectIsPressedAsState()
+    val escala by animateFloatAsState(
+        targetValue = if (presionado) 0.96f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "escalaBoton"
+    )
+    val base = modifier
+        .fillMaxWidth()
+        .heightIn(min = 52.dp)
+        .graphicsLayer { scaleX = escala; scaleY = escala }
     if (secundario) {
         OutlinedButton(
             onClick = onClick,
             enabled = habilitado,
             shape = forma,
+            interactionSource = fuente,
             colors = ButtonDefaults.outlinedButtonColors(
                 contentColor = if (peligro) MaterialTheme.colorScheme.error else Terracota
             ),
-            modifier = modifier
-                .fillMaxWidth()
-                .then(alto)
+            modifier = base
         ) { Text(texto, fontWeight = FontWeight.SemiBold) }
     } else {
         Button(
             onClick = onClick,
             enabled = habilitado,
             shape = forma,
+            interactionSource = fuente,
             colors = ButtonDefaults.buttonColors(
                 containerColor = Terracota,
                 contentColor = Color.White
             ),
-            modifier = modifier
-                .fillMaxWidth()
-                .then(alto)
+            modifier = base
         ) { Text(texto, fontWeight = FontWeight.SemiBold) }
     }
+}
+
+/** Aparece con fundido y un pequeño deslizamiento; el retraso crece con el índice (máx. 8). */
+fun Modifier.aparecer(indice: Int = 0): Modifier = composed {
+    val progreso = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(indice.coerceIn(0, 8) * 60L)
+        progreso.animateTo(1f, tween(380))
+    }
+    graphicsLayer {
+        alpha = progreso.value
+        translationY = (1f - progreso.value) * 36f
+    }
+}
+
+/** Corazón de favoritos que "rebota" cada vez que cambia de estado. */
+@Composable
+fun IconoFavorito(favorito: Boolean, modifier: Modifier = Modifier, tamano: Dp = 20.dp) {
+    val escala = remember { Animatable(1f) }
+    var primera by remember { mutableStateOf(true) }
+    LaunchedEffect(favorito) {
+        if (primera) {
+            primera = false
+        } else {
+            escala.snapTo(0.55f)
+            escala.animateTo(
+                1f,
+                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+            )
+        }
+    }
+    Icon(
+        if (favorito) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+        contentDescription = if (favorito) "Quitar de favoritos" else "Agregar a favoritos",
+        tint = Terracota,
+        modifier = modifier
+            .size(tamano)
+            .graphicsLayer { scaleX = escala.value; scaleY = escala.value }
+    )
 }
 
 /** Fila desplazable de chips de filtro (Todos, Matrimonios, ...). */
