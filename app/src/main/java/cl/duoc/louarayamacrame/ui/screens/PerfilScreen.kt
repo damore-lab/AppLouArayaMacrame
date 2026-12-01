@@ -43,7 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cl.duoc.louarayamacrame.data.UsuarioEntity
+import cl.duoc.louarayamacrame.network.Perfil
 import cl.duoc.louarayamacrame.ui.components.AvatarIniciales
 import cl.duoc.louarayamacrame.ui.components.BotonMacrame
 import cl.duoc.louarayamacrame.ui.components.CabeceraPantalla
@@ -56,7 +56,7 @@ import cl.duoc.louarayamacrame.viewmodel.PerfilViewModel
 /** Pantalla 15: perfil y configuración. Edición, guardado y cierre de sesión no cambian. */
 @Composable
 fun PerfilScreen(
-    usuario: UsuarioEntity,
+    usuario: Perfil,
     viewModel: PerfilViewModel,
     onGuardar: (String, String) -> Unit,
     onCerrarSesion: () -> Unit,

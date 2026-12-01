@@ -14,6 +14,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.navigation.compose.currentBackStackEntryAsState
 import cl.duoc.louarayamacrame.ui.components.BarraInferior
 import cl.duoc.louarayamacrame.ui.components.rutasConBarra
@@ -25,64 +27,52 @@ import androidx.navigation.compose.rememberNavController
 import cl.duoc.louarayamacrame.data.*
 import cl.duoc.louarayamacrame.ui.screens.*
 import cl.duoc.louarayamacrame.viewmodel.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import cl.duoc.louarayamacrame.network.*
+import cl.duoc.louarayamacrame.repository.*
 
 @Composable
 fun AppNavigation() {
+    val app = LocalContext.current.applicationContext as cl.duoc.louarayamacrame.LouApp
+    val store = app.sesiones
+    val sesion by store.sesion.collectAsStateWithLifecycle()
+    val repo = remember(store) { UsuariosRepository(store) }
+    LaunchedEffect(sesion?.token) {
+        val actual = sesion ?: return@LaunchedEffect
+        kotlinx.coroutines.delay((java.time.Instant.parse(actual.vence).toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(0))
+        store.cerrar(actual.token)
+    }
+    key(sesion?.token) { NavegacionSesion(sesion, store, repo) }
+}
+
+@Composable
+private fun NavegacionSesion(sesion: Sesion?, store: SesionStore, repo: UsuariosRepository) {
     val navController = rememberNavController()
     val context = LocalContext.current
-    val database = remember(context) { AppDatabase.obtenerBaseDatos(context) }
-    /* revisar start
-            los valores pueden no quedar guardados o no restaurarse y generar errores.
-     */
-    var usuarioAutenticadoId by remember { mutableStateOf<Int?>(null) }
-    var usuario by remember { mutableStateOf<UsuarioEntity?>(null) }
+    val usuario = sesion?.perfil
     var productoSeleccionado by remember { mutableIntStateOf(0) }
-    //revisar end
-    val comercio: ComercioViewModel = viewModel()
+    val propietario = remember {
+        object : androidx.lifecycle.ViewModelStoreOwner {
+            override val viewModelStore = androidx.lifecycle.ViewModelStore()
+        }
+    }
+    DisposableEffect(propietario) { onDispose { propietario.viewModelStore.clear() } }
+    val comercio: ComercioViewModel = viewModel(viewModelStoreOwner = propietario)
+    LaunchedEffect(sesion?.token) {
+        if (sesion != null) {
+            val cliente = RedModulo.autenticado(sesion, store)
+            val comercioRepo = ComercioRepository(AppDatabase.obtenerBaseDatos(context).comercioDao(),
+                RedModulo.crear(ConfiguracionRed.URL_CATALOGO, CatalogoApi::class.java, cliente),
+                RedModulo.crear(ConfiguracionRed.URL_SOLICITUDES, SolicitudesApi::class.java, cliente))
+            comercio.configurarRepositorio(comercioRepo, sesion.perfil.id, sesion.perfil.rol == "ADMIN")
+        }
+    }
     val productos by comercio.productos.collectAsStateWithLifecycle()
     val favoritos by comercio.favoritos.collectAsStateWithLifecycle()
     val solicitudes by comercio.solicitudes.collectAsStateWithLifecycle()
     val campanas by comercio.campanas.collectAsStateWithLifecycle()
     val mensaje by comercio.mensaje.collectAsStateWithLifecycle()
+    val guardando by comercio.guardando.collectAsStateWithLifecycle()
 
-    /* revisar start
-            Punto 8: trasladar la creación del administrador de demostración a la capa
-            de datos y la carga del usuario a un componente de sesión. La navegación
-            debe observar el estado de sesión, sin consultar ni inicializar usuarios.
-     */
-    LaunchedEffect(database) {
-        withContext(Dispatchers.IO) {
-            val dao = database.usuarioDao()
-            if (dao.buscarPorCorreo("admin@loumacrame.demo") == null) {
-                val salt = SeguridadContrasena.generarSalt()
-                val hash = SeguridadContrasena.generarHash("AdminDemo2026!", salt)
-                try {
-                    dao.insertarUsuario(
-                        UsuarioEntity(
-                            nombre = "Administradora Demo",
-                            alias = "admin_lou",
-                            correo = "admin@loumacrame.demo",
-                            contrasenaHash = hash,
-                            contrasenaSalt = salt,
-                            rol = "ADMIN"
-                        )
-                    )
-                } catch (_: Exception) { /* Cuenta ya existente */
-                }
-            }
-        }
-    }
-    LaunchedEffect(usuarioAutenticadoId) {
-        val id = usuarioAutenticadoId
-        if (id != null) {
-            usuario = withContext(Dispatchers.IO) { database.usuarioDao().buscarPorId(id) }
-            if (usuario == null) usuarioAutenticadoId = null
-            else comercio.configurar(database, id, usuario!!.rol == "ADMIN")
-        } else usuario = null
-    }
-    //revisar end
     fun ir(ruta: String) {
         navController.navigate(ruta) { launchSingleTop = true }
     }
@@ -101,13 +91,7 @@ fun AppNavigation() {
             Al restaurar la app, comprobar la sesión y el rol antes de mostrar
             cualquier destino protegido; evitar pantallas vacías si no hay usuario.
      */
-    fun salir() {
-        usuarioAutenticadoId = null
-        navController.navigate(Rutas.LOGIN) {
-            popUpTo(Rutas.BIENVENIDA) { inclusive = false }
-            launchSingleTop = true
-        }
-    }
+    fun salir() { sesion?.let { store.cerrar(it.token) } }
 
     //revisar end
 
@@ -129,7 +113,7 @@ fun AppNavigation() {
     ) { relleno ->
     NavHost(
         navController = navController,
-        startDestination = Rutas.BIENVENIDA,
+        startDestination = if (sesion == null) Rutas.BIENVENIDA else "principal",
         modifier = Modifier.padding(relleno),
         enterTransition = { fadeIn(tween(260)) + slideInHorizontally(tween(260)) { it / 12 } },
         exitTransition = { fadeOut(tween(180)) },
@@ -141,32 +125,17 @@ fun AppNavigation() {
         }
         composable(Rutas.LOGIN) {
             val vm: LoginViewModel = viewModel()
-            val id by vm.usuarioId.collectAsStateWithLifecycle()
-            LaunchedEffect(vm, database) { vm.configurarDao(database.usuarioDao()) }
-            LoginScreen(
-                viewModel = vm,
-                onRegistro = { ir(Rutas.REGISTRO) },
-                onVolver = { navController.popBackStack() },
-                onLoginExitoso = {
-                    if (id != null) {
-                        usuarioAutenticadoId = id
-                        navController.navigate("principal") {
-                            popUpTo(Rutas.LOGIN) {
-                                inclusive = true
-                            }; launchSingleTop = true
-                        }
-                    }
-                })
+            LoginScreen(viewModel = vm, onRegistro = { ir(Rutas.REGISTRO) },
+                onVolver = { navController.popBackStack() }, iniciarSesion = { vm.iniciarSesion(repo) })
         }
         composable(Rutas.REGISTRO) {
             val vm: RegistroViewModel = viewModel()
-            LaunchedEffect(vm, database) { vm.configurarDao(database.usuarioDao()) }
-            RegistroScreen(viewModel = vm, onVolver = { navController.popBackStack() })
+            RegistroScreen(viewModel = vm, registrar = { vm.registrarUsuario(repo) }, onVolver = { navController.popBackStack() })
         }
         composable("principal") {
             val actual = usuario
             if (actual == null) {
-                LaunchedEffect(usuarioAutenticadoId) { if (usuarioAutenticadoId == null) salir() }
+                LaunchedEffect(Unit) { ir(Rutas.LOGIN) }
             } else DashboardScreen(
                 nombre = actual.nombre,
                 admin = actual.rol == "ADMIN",
@@ -194,15 +163,11 @@ fun AppNavigation() {
         composable(Rutas.PERFIL) {
             val actual = usuario
             val vm: PerfilViewModel = viewModel()
+            LaunchedEffect(repo) { vm.refrescar(repo) }
             if (actual != null) PerfilScreen(
                 usuario = actual, viewModel = vm,
                 onGuardar = { nombre, alias ->
-                    vm.actualizarPerfil(
-                        actual,
-                        nombre,
-                        alias,
-                        database.usuarioDao()
-                    ) { actualizado -> usuario = actualizado }
+                    vm.actualizarPerfil(nombre, alias, repo)
                 },
                 onCerrarSesion = { salir() },
                 onVolver = { navController.popBackStack() })
@@ -213,15 +178,15 @@ fun AppNavigation() {
                 productos,
                 favoritos,
                 { productoSeleccionado = it; ir("detalle") },
-                { comercio.favorito(usuario!!.id, it) },
+                { comercio.favorito(usuario.id, it) },
                 { navController.popBackStack() })
         }
         composable("favoritos") {
-            if (usuario != null && usuario!!.rol != "ADMIN") CatalogoScreen(
+            if (usuario != null && usuario.rol != "ADMIN") CatalogoScreen(
                 productos,
                 favoritos,
                 { productoSeleccionado = it; ir("detalle") },
-                { comercio.favorito(usuario!!.id, it) },
+                { comercio.favorito(usuario.id, it) },
                 { navController.popBackStack() },
                 true
             )
@@ -230,21 +195,21 @@ fun AppNavigation() {
             if (usuario != null) DetalleScreen(
                 productos.find { it.id == productoSeleccionado },
                 productoSeleccionado in favoritos,
-                { comercio.favorito(usuario!!.id, productoSeleccionado) },
-                { if (usuario!!.rol != "ADMIN") ir("cotizar") },
+                { comercio.favorito(usuario.id, productoSeleccionado) },
+                { if (usuario.rol != "ADMIN") ir("cotizar") },
                 { navController.popBackStack() },
-                usuario!!.rol == "ADMIN")
+                usuario.rol == "ADMIN")
         }
         composable("cotizar") {
-            if (usuario != null && usuario!!.rol != "ADMIN") CotizacionScreen(
-                usuario!!.id,
+            if (usuario != null && usuario.rol != "ADMIN") CotizacionScreen(
+                usuario.id,
                 productoSeleccionado.takeIf { it > 0 },
                 /* revisar start
                         Puntos 2 y 3: navegar solo tras confirmar el guardado en Room.
                         Mientras se guarda, bloquear otro envío; ante error, mantener
                         la cotización abierta con sus datos y permitir reintentar.
                  */
-                { comercio.solicitar(it) },
+                { solicitud, confirmado -> comercio.solicitar(solicitud, confirmado) },
                 //revisar end
                 { navController.popBackStack() },
                 {
@@ -258,7 +223,7 @@ fun AppNavigation() {
         composable("solicitudes") {
             if (usuario != null) SolicitudesScreen(
                 solicitudes,
-                usuario!!.rol == "ADMIN",
+                usuario.rol == "ADMIN",
                 { id, estado -> comercio.cambiarEstado(id, estado) },
                 { navController.popBackStack() },
                 productos)
@@ -266,8 +231,9 @@ fun AppNavigation() {
         composable("productos_admin") {
             if (usuario?.rol == "ADMIN") ProductosAdminScreen(
                 productos = productos,
-                guardar = { comercio.guardarProducto(it) },
-                eliminar = { comercio.eliminarProducto(it) },
+                guardar = { producto, confirmado -> comercio.guardarProducto(producto, confirmado) },
+                guardarConFoto = comercio::guardarProductoConFoto,
+                eliminar = { id, confirmado -> comercio.eliminarProducto(id, confirmado) },
                 volver = { navController.popBackStack() }
             )
         }
@@ -275,7 +241,7 @@ fun AppNavigation() {
             if (usuario?.rol == "ADMIN") CampanasScreen(
                 campanas,
                 true,
-                { comercio.guardarCampana(it) },
+                { campana, confirmado -> comercio.guardarCampana(campana, confirmado) },
                 { navController.popBackStack() })
         }
         composable("novedades") {
@@ -283,7 +249,9 @@ fun AppNavigation() {
                 campanas,
                 { navController.popBackStack() })
         }
-        composable("mapa") { if (usuario != null) MapaFeriasScreen { navController.popBackStack() } }
+        composable("mapa") {
+            if (usuario != null) MapaFeriasScreen(volver = { navController.popBackStack() })
+        }
         composable("qr") {
             if (usuario != null) EscanerQRScreen({ id ->
                 productoSeleccionado = id; ir("detalle")
@@ -296,7 +264,17 @@ fun AppNavigation() {
     LaunchedEffect(mensaje) {
         if (mensaje == "Solicitud enviada correctamente") comercio.limpiarMensaje()
     }
-    if (mensaje.isNotBlank() && mensaje != "Solicitud enviada correctamente") AlertDialog(
+    if (guardando) AlertDialog(
+        onDismissRequest = {},
+        title = { Text("Guardando cambios…") },
+        text = { LinearProgressIndicator() },
+        confirmButton = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
+        )
+    )
+    if (!guardando && mensaje.isNotBlank() && mensaje != "Solicitud enviada correctamente") AlertDialog(
         onDismissRequest = { comercio.limpiarMensaje() },
         title = { Text("Lou Araya Macramé") },
         text = { Text(mensaje) },

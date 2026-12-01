@@ -46,7 +46,8 @@ class SolicitudServiceTest {
     @Test
     void crearSiempreDejaLaSolicitudPendienteYSinId() {
         when(repositorio.save(any(Solicitud.class))).thenAnswer(i -> i.getArgument(0));
-        Solicitud guardada = servicio.crear(ejemplo());
+        Solicitud guardada = servicio.crear(ejemplo(), 3000000000L);
+        assertEquals(3000000000L, guardada.getUsuarioId());
         assertNull(guardada.getId());
         assertEquals("Pendiente", guardada.getEstado());
         assertTrue(guardada.getCreado() > 0);
@@ -73,13 +74,21 @@ class SolicitudServiceTest {
     @Test
     void listarPorUsuarioUsaElFiltro() {
         when(repositorio.findByUsuarioIdOrderByCreadoDesc(2)).thenReturn(List.of(ejemplo()));
-        assertEquals(1, servicio.listar(2).size());
+        assertEquals(1, servicio.listarPropias(2).size());
         verify(repositorio).findByUsuarioIdOrderByCreadoDesc(2);
+    }
+
+    @Test
+    void soloTitularYAdminLeenElDetalle() {
+        when(repositorio.findById(8L)).thenReturn(Optional.of(ejemplo()));
+        assertThrows(RecursoNoEncontradoException.class, () -> servicio.obtenerVisible(8L, 3L, false));
+        assertEquals(8L, servicio.obtenerVisible(8L, 2L, false).getId());
+        assertEquals(8L, servicio.obtenerVisible(8L, 3L, true).getId());
     }
 
     @Test
     void listarSinUsuarioDevuelveTodas() {
         when(repositorio.findAllByOrderByCreadoDesc()).thenReturn(List.of(ejemplo(), ejemplo()));
-        assertEquals(2, servicio.listar(null).size());
+        assertEquals(2, servicio.listarTodas().size());
     }
 }

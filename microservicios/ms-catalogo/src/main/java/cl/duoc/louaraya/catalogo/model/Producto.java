@@ -1,5 +1,6 @@
 package cl.duoc.louaraya.catalogo.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -64,6 +65,15 @@ public class Producto {
     public void setPrecio(int precio) { this.precio = precio; }
     public boolean isDisponible() { return disponible; }
     public void setDisponible(boolean disponible) { this.disponible = disponible; }
-    public String getImagenUri() { return imagenUri; }
-    public void setImagenUri(String imagenUri) { this.imagenUri = imagenUri; }
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public String getImagenUri() {
+        String clave = claveImagen();
+        return clave == null ? null : "/api/productos/" + id + "/imagen?v=" + clave;
+    }
+
+    public String claveImagen() {
+        return imagenUri != null && imagenUri.matches("[0-9a-f-]{36}\\.jpg") ? imagenUri : null;
+    }
+
+    public void asignarImagen(String clave) { imagenUri = clave; }
 }

@@ -44,6 +44,7 @@ import cl.duoc.louarayamacrame.viewmodel.RegistroViewModel
 @Composable
 fun RegistroScreen(
     viewModel: RegistroViewModel,
+    registrar: () -> Unit,
     onVolver: () -> Unit
 ) {
     val nombre by viewModel.nombre.collectAsStateWithLifecycle()
@@ -152,7 +153,7 @@ fun RegistroScreen(
 
             Spacer(Modifier.height(20.dp))
 
-            BotonMacrame("Crear cuenta", onClick = { viewModel.registrarUsuario() })
+            BotonMacrame("Crear cuenta", onClick = registrar)
 
             if (mensaje.isNotEmpty()) {
                 Spacer(Modifier.height(14.dp))

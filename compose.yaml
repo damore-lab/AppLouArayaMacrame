@@ -1,0 +1,117 @@
+name: lou-macrame
+
+x-build: &build
+  context: ./microservicios
+  dockerfile: Dockerfile
+
+x-healthcheck: &healthcheck
+  interval: 5s
+  timeout: 4s
+  retries: 20
+  start_period: 45s
+
+x-discovery: &discovery
+  EUREKA_URL: http://eureka-server:8761/eureka/
+
+x-business-env: &business-env
+  <<: *discovery
+  USUARIOS_JWKS_URL: http://ms-usuarios:8083/.well-known/jwks.json
+  SPRING_H2_CONSOLE_ENABLED: "false"
+
+x-business-dependencies: &business-dependencies
+  eureka-server:
+    condition: service_healthy
+  ms-usuarios:
+    condition: service_healthy
+
+services:
+  eureka-server:
+    build:
+      <<: *build
+      args:
+        SERVICIO: eureka-server
+    ports:
+      - "${LOU_BIND_IP:-127.0.0.1}:8761:8761"
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://127.0.0.1:8761/eureka/apps"]
+
+  ms-usuarios:
+    build:
+      <<: *build
+      args:
+        SERVICIO: ms-usuarios
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    ports:
+      - "${LOU_BIND_IP:-127.0.0.1}:8083:8083"
+    environment:
+      <<: *discovery
+      EUREKA_INSTANCE_HOSTNAME: ms-usuarios
+      SPRING_PROFILES_ACTIVE: demo
+      USUARIOS_DEMO_PASSWORD: "${USUARIOS_DEMO_PASSWORD:?Define USUARIOS_DEMO_PASSWORD en .env}"
+      USUARIOS_KEYSTORE_PASSWORD: "${USUARIOS_KEYSTORE_PASSWORD:?Define USUARIOS_KEYSTORE_PASSWORD en .env}"
+      USUARIOS_KEYSTORE: /app/data/usuarios.p12
+    volumes:
+      - usuarios-data:/app/data
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ ! -f "$$USUARIOS_KEYSTORE" ]; then
+          umask 077
+          trabajo=$$(mktemp -d /app/data/.clave.XXXXXX)
+          trap 'rm -f "$$trabajo/usuarios.p12"; rmdir "$$trabajo"' EXIT
+          keytool -genkeypair -alias usuarios -keyalg RSA -keysize 3072 \
+            -validity 3650 -dname CN=ms-usuarios -storetype PKCS12 \
+            -keystore "$$trabajo/usuarios.p12" -storepass:env USUARIOS_KEYSTORE_PASSWORD
+          mv "$$trabajo/usuarios.p12" "$$USUARIOS_KEYSTORE"
+          rmdir "$$trabajo"
+          trap - EXIT
+        fi
+        exec java -jar /app/backend.jar
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://127.0.0.1:8083/.well-known/jwks.json"]
+
+  ms-catalogo:
+    build:
+      <<: *build
+      args:
+        SERVICIO: ms-catalogo
+    depends_on: *business-dependencies
+    ports:
+      - "${LOU_BIND_IP:-127.0.0.1}:8081:8081"
+    environment:
+      <<: *business-env
+      EUREKA_INSTANCE_HOSTNAME: ms-catalogo
+      CATALOGO_IMAGENES_DIR: /app/data/imagenes
+    volumes:
+      - catalogo-data:/app/data
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "3", "http://127.0.0.1:8081/api/productos"]
+
+  ms-solicitudes:
+    build:
+      <<: *build
+      args:
+        SERVICIO: ms-solicitudes
+    depends_on: *business-dependencies
+    ports:
+      - "${LOU_BIND_IP:-127.0.0.1}:8082:8082"
+    environment:
+      <<: *business-env
+      EUREKA_INSTANCE_HOSTNAME: ms-solicitudes
+    volumes:
+      - solicitudes-data:/app/data
+    healthcheck:
+      <<: *healthcheck
+      test:
+        - CMD-SHELL
+        - 'test "$$(curl --silent --max-time 3 --output /dev/null --write-out "%{http_code}" http://127.0.0.1:8082/api/solicitudes/mias)" = 401'
+
+volumes:
+  usuarios-data:
+  catalogo-data:
+  solicitudes-data:

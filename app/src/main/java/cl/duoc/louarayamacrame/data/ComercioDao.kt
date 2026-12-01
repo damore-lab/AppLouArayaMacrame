@@ -33,15 +33,15 @@ interface ComercioDao {
     @Query("SELECT COUNT(*) FROM productos")
     suspend fun contarProductos(): Int
     @Query("SELECT * FROM favoritos WHERE usuarioId = :usuarioId")
-    fun favoritos(usuarioId: Int): Flow<List<FavoritoEntity>>
+    fun favoritos(usuarioId: Long): Flow<List<FavoritoEntity>>
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun agregarFavorito(item: FavoritoEntity)
     @Query("DELETE FROM favoritos WHERE usuarioId = :usuarioId AND productoId = :productoId")
-    suspend fun quitarFavorito(usuarioId: Int, productoId: Int)
+    suspend fun quitarFavorito(usuarioId: Long, productoId: Int)
     @Insert
     suspend fun crearSolicitud(item: SolicitudEntity): Long
     @Query("SELECT * FROM solicitudes WHERE usuarioId = :usuarioId ORDER BY creado DESC")
-    fun misSolicitudes(usuarioId: Int): Flow<List<SolicitudEntity>>
+    fun misSolicitudes(usuarioId: Long): Flow<List<SolicitudEntity>>
     @Query("SELECT * FROM solicitudes ORDER BY creado DESC")
     fun todasSolicitudes(): Flow<List<SolicitudEntity>>
     @Query("UPDATE solicitudes SET estado = :estado WHERE id = :id")
@@ -73,6 +73,15 @@ interface ComercioDao {
     suspend fun guardarCampanaLocal(item: CampanaEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardarCampanasLocal(items: List<CampanaEntity>)
+    @Query("DELETE FROM campanas WHERE activa = 1")
+    suspend fun borrarCampanasActivas()
+
+    @Transaction
+    suspend fun reemplazarActivas(items: List<CampanaEntity>) {
+        borrarCampanasActivas()
+        guardarCampanasLocal(items.filter { it.activa })
+    }
+
     @Query("DELETE FROM campanas")
     suspend fun borrarCampanas()
 
@@ -86,6 +95,16 @@ interface ComercioDao {
     suspend fun guardarSolicitudLocal(item: SolicitudEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardarSolicitudesLocal(items: List<SolicitudEntity>)
+    @Query("DELETE FROM solicitudes WHERE usuarioId = :usuarioId")
+    suspend fun borrarPropias(usuarioId: Long)
+
+    @Transaction
+    suspend fun reemplazarPropias(usuarioId: Long, filas: List<SolicitudEntity>) {
+        require(filas.all { it.usuarioId == usuarioId })
+        borrarPropias(usuarioId)
+        guardarSolicitudesLocal(filas)
+    }
+
     @Query("DELETE FROM solicitudes")
     suspend fun borrarSolicitudes()
 

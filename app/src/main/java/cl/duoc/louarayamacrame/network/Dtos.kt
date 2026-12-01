@@ -32,7 +32,7 @@ data class CampanaDto(
 
 data class SolicitudDto(
     val id: Int = 0,
-    val usuarioId: Int = 0,
+    val usuarioId: Long = 0,
     val productoId: Int? = null,
     val evento: String = "",
     val medidas: String = "",
@@ -80,3 +80,6 @@ fun SolicitudEntity.aDto() = SolicitudDto(
     medidas = medidas, material = material, colores = colores, fecha = fecha,
     observaciones = observaciones, estado = estado, creado = creado
 )
+
+data class AltaSolicitud(val productoId: Int?, val evento: String, val medidas: String, val material: String,
+                         val colores: String, val fecha: String, val observaciones: String)

@@ -21,7 +21,7 @@ public class Solicitud {
     private Long id;
 
     @Min(value = 1, message = "El usuario es obligatorio")
-    private int usuarioId;
+    private long usuarioId;
 
     private Integer productoId;
 
@@ -52,8 +52,8 @@ public class Solicitud {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
-    public int getUsuarioId() { return usuarioId; }
-    public void setUsuarioId(int usuarioId) { this.usuarioId = usuarioId; }
+    public long getUsuarioId() { return usuarioId; }
+    public void setUsuarioId(long usuarioId) { this.usuarioId = usuarioId; }
     public Integer getProductoId() { return productoId; }
     public void setProductoId(Integer productoId) { this.productoId = productoId; }
     public String getEvento() { return evento; }

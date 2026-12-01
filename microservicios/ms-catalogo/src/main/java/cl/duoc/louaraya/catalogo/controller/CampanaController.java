@@ -28,12 +28,17 @@ public class CampanaController {
 
     @GetMapping
     public List<Campana> listar() {
+        return servicio.activas();
+    }
+
+    @GetMapping("/admin")
+    public List<Campana> administracion() {
         return servicio.listar();
     }
 
     @GetMapping("/{id}")
     public Campana obtener(@PathVariable Long id) {
-        return servicio.obtener(id);
+        return servicio.activa(id);
     }
 
     @PostMapping

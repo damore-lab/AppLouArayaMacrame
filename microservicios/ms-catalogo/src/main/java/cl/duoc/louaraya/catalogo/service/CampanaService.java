@@ -25,6 +25,15 @@ public class CampanaService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("Campaña " + id + " no existe"));
     }
 
+    public List<Campana> activas() {
+        return repositorio.findByActivaTrueOrderByIdDesc();
+    }
+
+    public Campana activa(Long id) {
+        return repositorio.findByIdAndActivaTrue(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Campaña " + id + " no existe"));
+    }
+
     public Campana crear(Campana campana) {
         campana.setId(null);
         return repositorio.save(campana);

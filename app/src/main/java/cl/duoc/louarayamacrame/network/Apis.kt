@@ -1,6 +1,9 @@
 package cl.duoc.louarayamacrame.network
 
 import com.google.gson.annotations.SerializedName
+import okhttp3.MultipartBody
+import retrofit2.http.Multipart
+import retrofit2.http.Part
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -24,8 +27,15 @@ interface CatalogoApi {
     @DELETE("api/productos/{id}")
     suspend fun eliminarProducto(@Path("id") id: Int)
 
+    @Multipart
+    @PUT("api/productos/{id}/imagen")
+    suspend fun guardarImagen(@Path("id") id: Int, @Part archivo: MultipartBody.Part): ProductoDto
+
     @GET("api/campanas")
     suspend fun campanas(): List<CampanaDto>
+
+    @GET("api/campanas/admin")
+    suspend fun campanasAdmin(): List<CampanaDto>
 
     @POST("api/campanas")
     suspend fun crearCampana(@Body campana: CampanaDto): CampanaDto
@@ -38,10 +48,13 @@ interface CatalogoApi {
 interface SolicitudesApi {
     /** Sin usuarioId devuelve todas (administradora); con usuarioId solo las del cliente. */
     @GET("api/solicitudes")
-    suspend fun solicitudes(@Query("usuarioId") usuarioId: Int?): List<SolicitudDto>
+    suspend fun solicitudes(): List<SolicitudDto>
+
+    @GET("api/solicitudes/mias")
+    suspend fun mias(): List<SolicitudDto>
 
     @POST("api/solicitudes")
-    suspend fun crearSolicitud(@Body solicitud: SolicitudDto): SolicitudDto
+    suspend fun crearSolicitud(@Body solicitud: AltaSolicitud): SolicitudDto
 
     @PATCH("api/solicitudes/{id}/estado")
     suspend fun cambiarEstado(@Path("id") id: Int, @Body cambio: CambioEstadoDto): SolicitudDto

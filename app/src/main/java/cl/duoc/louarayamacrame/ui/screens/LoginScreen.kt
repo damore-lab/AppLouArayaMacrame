@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,7 +54,7 @@ fun LoginScreen(
     viewModel: LoginViewModel,
     onRegistro: () -> Unit,
     onVolver: () -> Unit,
-    onLoginExitoso: () -> Unit
+    iniciarSesion: () -> Unit
 ) {
     val correo by viewModel.correo.collectAsStateWithLifecycle()
     val contrasena by viewModel.contrasena.collectAsStateWithLifecycle()
@@ -63,14 +62,9 @@ fun LoginScreen(
     val errorContrasena by viewModel.errorContrasena.collectAsStateWithLifecycle()
     val mensaje by viewModel.mensaje.collectAsStateWithLifecycle()
 
-    LaunchedEffect(mensaje) {
-        if (mensaje == "Inicio de sesión correcto") {
-            onLoginExitoso()
-        }
-    }
 
     var mostrarContrasena by rememberSaveable { mutableStateOf(false) }
-    // Solo orienta al usuario: el rol real siempre lo define la cuenta guardada en Room.
+    // Solo orienta al usuario: el rol real siempre lo define la cuenta del servidor.
     var accesoAdmin by rememberSaveable { mutableStateOf(false) }
 
     Box(
@@ -158,7 +152,7 @@ fun LoginScreen(
 
                 Spacer(Modifier.height(16.dp))
 
-                BotonMacrame("Iniciar sesión", onClick = { viewModel.iniciarSesion() })
+                BotonMacrame("Iniciar sesión", onClick = iniciarSesion)
 
                 if (mensaje.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))

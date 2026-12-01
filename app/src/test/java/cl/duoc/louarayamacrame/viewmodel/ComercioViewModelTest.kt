@@ -9,11 +9,15 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -98,9 +102,12 @@ class ComercioViewModelTest {
     @Test
     fun eliminarProductoValidoLlamaAlRepositorio() {
         vm.configurarRepositorio(repo, 1, true)
-        vm.eliminarProducto(5)
+        var eliminado = false
+        vm.eliminarProducto(5) { eliminado = true }
         coVerify { repo.eliminarProducto(5) }
         assertEquals("Producto eliminado correctamente", vm.mensaje.value)
+        assertTrue(eliminado)
+        assertFalse(vm.guardando.value)
     }
 
     @Test
@@ -129,8 +136,11 @@ class ComercioViewModelTest {
     @Test
     fun guardarCampanaInformaExito() {
         vm.configurarRepositorio(repo, 1, true)
-        vm.guardarCampana(CampanaEntity(0, "Nueva", "Desc", "Hoy", true))
+        var guardada = false
+        vm.guardarCampana(CampanaEntity(0, "Nueva", "Desc", "Hoy", true)) { guardada = true }
         assertEquals("Campaña guardada", vm.mensaje.value)
+        assertTrue(guardada)
+        assertFalse(vm.guardando.value)
     }
 
     @Test
@@ -152,9 +162,86 @@ class ComercioViewModelTest {
 
     @Test
     fun sinRepositorioConfiguradoNoSeAnunciaExito() {
-        vm.guardarProducto(tapiz)
-        vm.solicitar(solicitud)
+        var confirmado = false
+        vm.guardarProducto(tapiz) { confirmado = true }
+        vm.solicitar(solicitud) { confirmado = true }
         vm.sincronizar()
         assertEquals("", vm.mensaje.value)
+        assertFalse(confirmado)
+        assertFalse(vm.guardando.value)
     }
+
+    @Test
+    fun solicitudEsperaLaRespuestaYBloqueaEnviosDuplicados() = runTest {
+        val respuesta = CompletableDeferred<Unit>()
+        coEvery { repo.crearSolicitud(any()) } coAnswers { respuesta.await() }
+        vm.configurarRepositorio(repo, 1, false)
+        var confirmaciones = 0
+
+        vm.solicitar(solicitud) { confirmaciones++ }
+        assertTrue(vm.guardando.value)
+        assertEquals(0, confirmaciones)
+        assertEquals("", vm.mensaje.value)
+
+        vm.solicitar(solicitud) { confirmaciones++ }
+        coVerify(exactly = 1) { repo.crearSolicitud(solicitud) }
+
+        respuesta.complete(Unit)
+        runCurrent()
+        assertEquals(1, confirmaciones)
+        assertFalse(vm.guardando.value)
+        assertEquals("Solicitud enviada correctamente", vm.mensaje.value)
+    }
+
+    @Test
+    fun errorNoCierraElFormularioYPermiteReintentarElGuardado() {
+        coEvery { repo.guardarProducto(any()) } throws IOException("sin red")
+        vm.configurarRepositorio(repo, 1, true)
+        var cerrado = false
+
+        vm.guardarProducto(tapiz) { cerrado = true }
+        assertFalse(cerrado)
+        assertFalse(vm.guardando.value)
+        assertTrue(vm.mensaje.value.startsWith("No se pudo completar la operación"))
+
+        coEvery { repo.guardarProducto(any()) } returns tapiz.id
+        vm.guardarProducto(tapiz) { cerrado = true }
+        assertTrue(cerrado)
+        assertFalse(vm.guardando.value)
+        coVerify(exactly = 2) { repo.guardarProducto(tapiz) }
+    }
+
+    @Test
+    fun cancelarElGuardadoLiberaElBloqueoSinConfirmarExito() {
+        coEvery { repo.guardarProducto(any()) } throws CancellationException()
+        vm.configurarRepositorio(repo, 1, true)
+        var confirmado = false
+
+        vm.guardarProducto(tapiz) { confirmado = true }
+        assertFalse(confirmado)
+        assertFalse(vm.guardando.value)
+        assertEquals("", vm.mensaje.value)
+    }
+    @Test
+    fun fotoFallidaConservaIdYPermiteReintentarSobreElMismoProducto() {
+        val foto = java.io.File("foto.jpg")
+        val nuevo = tapiz.copy(id = 0)
+        coEvery { repo.guardarProducto(any()) } returns tapiz.id
+        coEvery { repo.guardarImagen(tapiz.id, foto) } throws IOException("sin red")
+        vm.configurarRepositorio(repo, 1, true)
+        var idGuardado: Int? = null
+        var cerrado = false
+
+        vm.guardarProductoConFoto(nuevo, foto, { idGuardado = it }, { cerrado = true })
+        assertEquals(tapiz.id, idGuardado)
+        assertTrue(vm.mensaje.value.startsWith("Producto guardado, foto pendiente"))
+        assertFalse(cerrado)
+
+        coEvery { repo.guardarImagen(tapiz.id, foto) } returns Unit
+        vm.guardarProductoConFoto(nuevo.copy(id = checkNotNull(idGuardado)), foto, {}, { cerrado = true })
+        coVerify(exactly = 1) { repo.guardarProducto(nuevo) }
+        coVerify { repo.guardarProducto(nuevo.copy(id = tapiz.id)) }
+        assertTrue(cerrado)
+    }
+
 }

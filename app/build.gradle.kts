@@ -8,6 +8,8 @@ plugins {
     id("jacoco")
 }
 
+ksp { arg("room.schemaLocation", file("schemas").absolutePath) }
+
 android {
     namespace = "cl.duoc.louarayamacrame"
     compileSdk {

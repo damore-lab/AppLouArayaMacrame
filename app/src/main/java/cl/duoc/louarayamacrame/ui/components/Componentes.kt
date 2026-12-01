@@ -1,6 +1,10 @@
 package cl.duoc.louarayamacrame.ui.components
 
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import cl.duoc.louarayamacrame.LouApp
+import java.io.File
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -355,14 +359,19 @@ fun EtiquetaEstado(texto: String, modifier: Modifier = Modifier) {
 
 /** Fotografía del producto; si no existe, dibuja una pieza de macramé como ilustración. */
 @Composable
-fun ImagenProducto(ruta: String?, modifier: Modifier = Modifier, semilla: Int = 0) {
-    val bitmap = remember(ruta) {
-        try {
-            ruta?.let { BitmapFactory.decodeFile(it) }
-        } catch (_: Exception) {
-            null
+fun ImagenProducto(
+    ruta: String?,
+    modifier: Modifier = Modifier,
+    semilla: Int = 0,
+    fotoLocal: File? = null
+) {
+    val fotos = (LocalContext.current.applicationContext as LouApp).fotos
+    val estado = androidx.compose.runtime.key(ruta, fotoLocal) {
+        produceState<Bitmap?>(initialValue = null) {
+            value = fotos.cargar(ruta, fotoLocal)
         }
     }
+    val bitmap = estado.value
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),

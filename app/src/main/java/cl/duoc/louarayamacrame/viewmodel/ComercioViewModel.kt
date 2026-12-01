@@ -3,9 +3,9 @@ package cl.duoc.louarayamacrame.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cl.duoc.louarayamacrame.data.*
-import cl.duoc.louarayamacrame.network.RedModulo
 import cl.duoc.louarayamacrame.network.mensajeDeError
 import cl.duoc.louarayamacrame.repository.ComercioRepository
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,27 +36,19 @@ class ComercioViewModel : ViewModel() {
     val favoritos = MutableStateFlow<Set<Int>>(emptySet())
     private val _sincronizando = MutableStateFlow(false)
     val sincronizando: StateFlow<Boolean> = _sincronizando.asStateFlow()
-    private var usuarioActual = -1
+    private val _guardando = MutableStateFlow(false)
+    val guardando: StateFlow<Boolean> = _guardando.asStateFlow()
+    private var usuarioActual = -1L
     private var esAdmin = false
     private var favoritosJob: Job? = null
     private var solicitudesJob: Job? = null
 
-    /** Punto de entrada que usa la navegación: arma el repositorio real (Room + Retrofit). */
-    fun configurar(database: AppDatabase, usuarioId: Int, admin: Boolean) {
-        configurarRepositorio(
-            repositorio ?: ComercioRepository(
-                database.comercioDao(), RedModulo.catalogoApi, RedModulo.solicitudesApi
-            ),
-            usuarioId, admin
-        )
-    }
-
     /** Versión que recibe el repositorio ya armado (también la usan las pruebas unitarias). */
-    fun configurarRepositorio(repo: ComercioRepository, usuarioId: Int, admin: Boolean) {
+    fun configurarRepositorio(repo: ComercioRepository, usuarioId: Long, admin: Boolean) {
         if (repositorio == null) {
             repositorio = repo
             viewModelScope.launch { repo.productos().collect { productos.value = it } }
-            viewModelScope.launch { repo.campanas().collect { campanas.value = it } }
+            viewModelScope.launch { repo.campanas().collect { campanas.value = if (admin) it else it.filter { c -> c.activa } } }
         }
         val cambioUsuario = usuarioActual != usuarioId
         if (cambioUsuario) {
@@ -83,7 +75,7 @@ class ComercioViewModel : ViewModel() {
         viewModelScope.launch {
             _sincronizando.value = true
             try {
-                repo.sincronizarCatalogo()
+                repo.sincronizarCatalogo(esAdmin)
                 repo.sincronizarSolicitudes(usuarioActual, esAdmin)
             } catch (e: CancellationException) {
                 throw e
@@ -99,7 +91,7 @@ class ComercioViewModel : ViewModel() {
         _mensaje.value = ""
     }
 
-    fun favorito(usuarioId: Int, productoId: Int) = ejecutar {
+    fun favorito(usuarioId: Long, productoId: Int) = ejecutar {
         repositorio?.alternarFavorito(usuarioId, productoId, favoritos.value.contains(productoId))
     }
 
@@ -111,35 +103,66 @@ class ComercioViewModel : ViewModel() {
             Puntos 13, 14 y 18: validar vigencia y transiciones de estado y generar
             avisos locales por usuario dentro de una operación coherente en Room.
      */
-    fun guardarProducto(item: ProductoEntity) = ejecutar {
-        val repo = repositorio ?: return@ejecutar
-        repo.guardarProducto(item)
-        _mensaje.value = "Producto guardado correctamente"
+    fun guardarProducto(item: ProductoEntity, onGuardado: () -> Unit = {}) =
+        guardar("Producto guardado correctamente", onGuardado) { it.guardarProducto(item) }
+
+    fun guardarProductoConFoto(
+        item: ProductoEntity,
+        foto: File,
+        onProductoGuardado: (Int) -> Unit,
+        onTerminado: () -> Unit
+    ) {
+        var productoGuardado = false
+        guardar("Producto y foto guardados", onTerminado, mensajeFallo = { error ->
+            val contexto = if (productoGuardado) "Producto guardado, foto pendiente" else "No se pudo guardar el producto"
+            "$contexto. ${mensajeDeError(error)}"
+        }) { repo ->
+            val id = repo.guardarProducto(item)
+            productoGuardado = true
+            onProductoGuardado(id)
+            repo.guardarImagen(id, foto)
+        }
     }
 
-    fun eliminarProducto(productoId: Int) = ejecutar {
-        val repo = repositorio ?: return@ejecutar
-        if (productoId <= 0) return@ejecutar
-        repo.eliminarProducto(productoId)
-        _mensaje.value = "Producto eliminado correctamente"
+    fun eliminarProducto(productoId: Int, onEliminado: () -> Unit = {}) {
+        if (productoId <= 0) return
+        guardar("Producto eliminado correctamente", onEliminado) { it.eliminarProducto(productoId) }
     }
 
-    fun solicitar(item: SolicitudEntity) = ejecutar {
-        val repo = repositorio ?: return@ejecutar
-        repo.crearSolicitud(item)
-        _mensaje.value = "Solicitud enviada correctamente"
-    }
+    fun solicitar(item: SolicitudEntity, onGuardado: () -> Unit = {}) =
+        guardar("Solicitud enviada correctamente", onGuardado) { it.crearSolicitud(item) }
 
-    fun cambiarEstado(id: Int, estado: String) = ejecutar {
-        val repo = repositorio ?: return@ejecutar
-        repo.cambiarEstado(id, estado)
-        _mensaje.value = "Estado actualizado"
-    }
+    fun cambiarEstado(id: Int, estado: String) =
+        guardar("Estado actualizado", {}) { it.cambiarEstado(id, estado) }
 
-    fun guardarCampana(item: CampanaEntity) = ejecutar {
-        val repo = repositorio ?: return@ejecutar
-        repo.guardarCampana(item)
-        _mensaje.value = "Campaña guardada"
+    fun guardarCampana(item: CampanaEntity, onGuardado: () -> Unit = {}) =
+        guardar("Campaña guardada", onGuardado) { it.guardarCampana(item) }
+
+    /** Confirma a la pantalla solo después de guardar en el servidor y en Room. */
+    private fun guardar(
+        mensajeExito: String,
+        onGuardado: () -> Unit,
+        mensajeFallo: (Exception) -> String = { "No se pudo completar la operación: " + mensajeDeError(it) },
+        accion: suspend (ComercioRepository) -> Unit
+    ) {
+        val repo = repositorio ?: return
+        if (!_guardando.compareAndSet(expect = false, update = true)) return
+        _mensaje.value = ""
+        viewModelScope.launch {
+            val exito = try {
+                accion(repo)
+                _mensaje.value = mensajeExito
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _mensaje.value = mensajeFallo(e)
+                false
+            } finally {
+                _guardando.value = false
+            }
+            if (exito) onGuardado()
+        }
     }
 
     //revisar end

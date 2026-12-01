@@ -51,22 +51,25 @@ class ComercioRepositoryTest {
         coEvery { catalogo.campanas() } returns listOf(CampanaDto(1, "Colección", "Detalle", "Todo el año", true))
         repo.sincronizarCatalogo()
         coVerify { dao.reemplazarProductos(listOf(producto(1))) }
-        coVerify { dao.reemplazarCampanas(listOf(CampanaEntity(1, "Colección", "Detalle", "Todo el año", true))) }
+        coVerify { dao.reemplazarActivas(listOf(CampanaEntity(1, "Colección", "Detalle", "Todo el año", true))) }
     }
 
     @Test
     fun sincronizarSolicitudesDeAdminPideTodas() = runTest {
-        coEvery { solicitudesApi.solicitudes(null) } returns listOf(solicitud(1).aDto())
+        val remota = solicitud(1).copy(creado = 1234L)
+        coEvery { solicitudesApi.solicitudes() } returns listOf(remota.aDto())
         repo.sincronizarSolicitudes(usuarioId = 9, admin = true)
-        coVerify { solicitudesApi.solicitudes(null) }
-        coVerify { dao.reemplazarSolicitudes(listOf(solicitud(1))) }
+        coVerify { solicitudesApi.solicitudes() }
+        coVerify { dao.reemplazarSolicitudes(listOf(remota)) }
     }
 
     @Test
     fun sincronizarSolicitudesDeClientePideSoloLasSuyas() = runTest {
-        coEvery { solicitudesApi.solicitudes(7) } returns emptyList()
+        coEvery { solicitudesApi.mias() } returns emptyList()
         repo.sincronizarSolicitudes(usuarioId = 7, admin = false)
-        coVerify { solicitudesApi.solicitudes(7) }
+        coVerify { solicitudesApi.mias() }
+        coVerify { dao.reemplazarPropias(7, emptyList()) }
+        coVerify(exactly = 0) { dao.reemplazarSolicitudes(any()) }
     }
 
     @Test
@@ -170,4 +173,19 @@ class ComercioRepositoryTest {
         assertTrue(repo.campanas().first().isEmpty())
         assertEquals(1, repo.favoritos(1).first().size)
     }
+    @Test
+    fun subidaEnviaMultipartYActualizaLaReferenciaLocal() = runTest {
+        val foto = java.io.File("foto.jpg")
+        val actualizado = producto(15).copy(imagenUri = "/api/productos/15/imagen?v=nueva")
+        coEvery { catalogo.guardarImagen(15, any()) } returns actualizado.aDto()
+        repo.guardarImagen(15, foto)
+        coVerify {
+            catalogo.guardarImagen(15, match {
+                it.headers?.get("Content-Disposition")?.contains("name=\"archivo\"") == true &&
+                    it.body.contentType().toString() == "image/jpeg"
+            })
+        }
+        coVerify { dao.guardarProductoLocal(actualizado) }
+    }
+
 }

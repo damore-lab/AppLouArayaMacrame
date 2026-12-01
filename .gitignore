@@ -20,3 +20,5 @@ local.properties
 microservicios/**/data/
 microservicios/**/build/
 microservicios/**/.gradle/
+# Configuración local de Docker Compose
+/.env

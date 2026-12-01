@@ -72,8 +72,9 @@ import java.io.File
 @Composable
 fun ProductosAdminScreen(
     productos: List<ProductoEntity>,
-    guardar: (ProductoEntity) -> Unit,
-    eliminar: (Int) -> Unit,
+    guardar: (ProductoEntity, () -> Unit) -> Unit,
+    guardarConFoto: (ProductoEntity, File, (Int) -> Unit, () -> Unit) -> Unit,
+    eliminar: (Int, () -> Unit) -> Unit,
     volver: () -> Unit
 ) {
     val context = LocalContext.current
@@ -85,7 +86,12 @@ fun ProductosAdminScreen(
     var dimensiones by remember(editando) { mutableStateOf(editando?.dimensiones ?: "") }
     var precio by remember(editando) { mutableStateOf(editando?.precio?.toString() ?: "") }
     var disponible by remember(editando) { mutableStateOf(editando?.disponible ?: true) }
-    var imagen by remember(editando) { mutableStateOf(editando?.imagenUri) }
+    var fotoLocal by remember(editando) { mutableStateOf<File?>(null) }
+    var idGuardado by remember(editando) { mutableStateOf<Int?>(null) }
+    val foto = fotoLocal
+    androidx.compose.runtime.DisposableEffect(foto) {
+        onDispose { foto?.delete() }
+    }
     var errores by remember { mutableStateOf(false) }
     var confirmarEliminacion by remember { mutableStateOf(false) }
     var busqueda by remember { mutableStateOf("") }
@@ -94,9 +100,12 @@ fun ProductosAdminScreen(
     val camara =
         rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { foto: Bitmap? ->
             if (foto != null) {
-                val archivo = File(context.filesDir, "producto_${System.currentTimeMillis()}.jpg")
-                archivo.outputStream().use { foto.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-                imagen = archivo.absolutePath
+                val archivo = File.createTempFile("producto_", ".jpg", context.cacheDir)
+                if (archivo.outputStream().use { foto.compress(Bitmap.CompressFormat.JPEG, 85, it) }) {
+                    fotoLocal = archivo
+                } else {
+                    archivo.delete()
+                }
             }
         }
 
@@ -178,7 +187,7 @@ fun ProductosAdminScreen(
                             }
                             Switch(
                                 checked = item.disponible,
-                                onCheckedChange = { guardar(item.copy(disponible = it)) },
+                                onCheckedChange = { guardar(item.copy(disponible = it)) {} },
                                 colors = SwitchDefaults.colors(
                                     checkedTrackColor = Oliva,
                                     checkedThumbColor = Color.White
@@ -265,7 +274,7 @@ fun ProductosAdminScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ImagenProducto(imagen, Modifier.size(110.dp), semilla = actual.id)
+                    ImagenProducto(actual.imagenUri, Modifier.size(110.dp), semilla = actual.id, fotoLocal = fotoLocal)
                     Spacer(Modifier.width(14.dp))
                     BotonMacrame(
                         "Tomar fotografía",
@@ -289,26 +298,30 @@ fun ProductosAdminScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                BotonMacrame("Guardar producto", onClick = {
+                BotonMacrame(if (idGuardado != null) "Reintentar foto" else "Guardar producto", onClick = {
                     errores = true
                     val numero = precio.toIntOrNull() ?: 0
                     if (ValidacionesComercio.productoValido(
                             nombre, descripcion, material, dimensiones, numero
                         )
                     ) {
-                        guardar(
-                            actual.copy(
-                                nombre = nombre.trim(),
-                                descripcion = descripcion.trim(),
-                                categoria = categoria,
-                                material = material.trim(),
-                                dimensiones = dimensiones.trim(),
-                                precio = numero,
-                                disponible = disponible,
-                                imagenUri = imagen
-                            )
+                        val producto = actual.copy(
+                            id = idGuardado ?: actual.id,
+                            nombre = nombre.trim(),
+                            descripcion = descripcion.trim(),
+                            categoria = categoria,
+                            material = material.trim(),
+                            dimensiones = dimensiones.trim(),
+                            precio = numero,
+                            disponible = disponible
                         )
-                        editando = null; errores = false
+                        val terminar = {
+                            editando = null
+                            errores = false
+                        }
+                        val adjunto = fotoLocal
+                        if (adjunto == null) guardar(producto, terminar)
+                        else guardarConFoto(producto, adjunto, { idGuardado = it }, terminar)
                     }
                 })
                 if (actual.id > 0) {
@@ -342,8 +355,7 @@ fun ProductosAdminScreen(
                     onClick = {
                         val id = editando!!.id
                         confirmarEliminacion = false
-                        editando = null
-                        eliminar(id)
+                        eliminar(id) { editando = null }
                     }
                 ) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
             },
@@ -359,7 +371,7 @@ fun ProductosAdminScreen(
 fun CampanasScreen(
     campanas: List<CampanaEntity>,
     admin: Boolean,
-    guardar: (CampanaEntity) -> Unit,
+    guardar: (CampanaEntity, () -> Unit) -> Unit,
     volver: () -> Unit
 ) {
     var editando by remember { mutableStateOf<CampanaEntity?>(null) }
@@ -435,7 +447,10 @@ fun CampanasScreen(
                                 fecha = fecha.trim(),
                                 activa = activa
                             )
-                        ); editando = null
+                        ) {
+                            editando = null
+                            error = false
+                        }
                     }
                 })
                 TextButton(

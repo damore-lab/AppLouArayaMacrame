@@ -17,17 +17,17 @@ data class ProductoEntity(
 //revisar end
 
 @Entity(tableName = "favoritos", primaryKeys = ["usuarioId", "productoId"])
-data class FavoritoEntity(val usuarioId: Int, val productoId: Int)
+data class FavoritoEntity(val usuarioId: Long, val productoId: Int)
 
 /* revisar start
         Puntos 4 y 18: conservar una copia de los datos relevantes del producto,
         total acordado y estados definidos. Distinguir fecha de creación de fecha
         requerida y mantener cada solicitud asociada a su cliente local.
  */
-@Entity(tableName = "solicitudes")
+@Entity(tableName = "solicitudes", indices = [Index("usuarioId")])
 data class SolicitudEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val usuarioId: Int, val productoId: Int?, val evento: String,
+    val usuarioId: Long, val productoId: Int?, val evento: String,
     val medidas: String, val material: String, val colores: String,
     val fecha: String, val observaciones: String,
     val estado: String = "Pendiente", val creado: Long = System.currentTimeMillis()

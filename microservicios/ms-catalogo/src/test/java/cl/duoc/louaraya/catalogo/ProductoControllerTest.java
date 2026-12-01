@@ -19,8 +19,19 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+@org.springframework.context.annotation.Import(cl.duoc.louaraya.catalogo.config.SeguridadApi.class)
 @WebMvcTest(ProductoController.class)
 class ProductoControllerTest {
+
+    @MockBean
+    org.springframework.security.oauth2.jwt.JwtDecoder decoder;
+
+    private String bearer(String rol) {
+        var jwt = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("sesion")
+                .header("alg", "RS256").subject("2").claim("rol", rol).build();
+        when(decoder.decode("sesion")).thenReturn(jwt);
+        return "Bearer sesion";
+    }
 
     @Autowired
     MockMvc mockMvc;
@@ -50,7 +61,7 @@ class ProductoControllerTest {
     void crearConPrecioCeroDevuelve400() throws Exception {
         String json = "{\"nombre\":\"A\",\"descripcion\":\"B\",\"categoria\":\"C\","
                 + "\"material\":\"D\",\"dimensiones\":\"E\",\"precio\":0}";
-        mockMvc.perform(post("/api/productos")
+        mockMvc.perform(post("/api/productos").header("Authorization", bearer("ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json))
                 .andExpect(status().isBadRequest());
@@ -64,10 +75,17 @@ class ProductoControllerTest {
         when(servicio.crear(any(Producto.class))).thenReturn(guardado);
         String json = "{\"nombre\":\"A\",\"descripcion\":\"B\",\"categoria\":\"C\","
                 + "\"material\":\"D\",\"dimensiones\":\"E\",\"precio\":1000}";
-        mockMvc.perform(post("/api/productos")
+        mockMvc.perform(post("/api/productos").header("Authorization", bearer("ADMIN"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(3));
+    }
+
+    @Test
+    void escrituraRequiereAdministracion() throws Exception {
+        mockMvc.perform(post("/api/productos")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/productos").header("Authorization", bearer("CLIENTE")))
+                .andExpect(status().isForbidden());
     }
 }

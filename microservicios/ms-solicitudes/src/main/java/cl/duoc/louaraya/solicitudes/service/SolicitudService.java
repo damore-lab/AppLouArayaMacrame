@@ -20,12 +20,20 @@ public class SolicitudService {
         this.repositorio = repositorio;
     }
 
-    /** Si se entrega usuarioId devuelve solo las de ese cliente; si no, todas (vista administradora). */
-    public List<Solicitud> listar(Integer usuarioId) {
-        if (usuarioId == null) {
-            return repositorio.findAllByOrderByCreadoDesc();
-        }
+    public List<Solicitud> listarTodas() {
+        return repositorio.findAllByOrderByCreadoDesc();
+    }
+
+    public List<Solicitud> listarPropias(long usuarioId) {
         return repositorio.findByUsuarioIdOrderByCreadoDesc(usuarioId);
+    }
+
+    public Solicitud obtenerVisible(Long id, long usuarioId, boolean admin) {
+        Solicitud solicitud = obtener(id);
+        if (!admin && solicitud.getUsuarioId() != usuarioId) {
+            throw new RecursoNoEncontradoException("Solicitud " + id + " no existe");
+        }
+        return solicitud;
     }
 
     public Solicitud obtener(Long id) {
@@ -33,7 +41,8 @@ public class SolicitudService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("Solicitud " + id + " no existe"));
     }
 
-    public Solicitud crear(Solicitud solicitud) {
+    public Solicitud crear(Solicitud solicitud, long usuarioId) {
+        solicitud.setUsuarioId(usuarioId);
         solicitud.setId(null);
         solicitud.setEstado(Solicitud.PENDIENTE);
         solicitud.setCreado(System.currentTimeMillis());

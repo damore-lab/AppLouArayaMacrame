@@ -1,7 +1,7 @@
 package cl.duoc.louarayamacrame.viewmodel
 
-import cl.duoc.louarayamacrame.data.UsuarioDao
-import cl.duoc.louarayamacrame.data.UsuarioEntity
+import cl.duoc.louarayamacrame.repository.UsuariosRepository
+import cl.duoc.louarayamacrame.network.*
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -19,7 +19,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RegistroViewModelTest {
-    private val dao = mockk<UsuarioDao>()
+    private val repo = mockk<UsuariosRepository>()
     private lateinit var vm: RegistroViewModel
 
     @Before
@@ -39,9 +39,6 @@ class RegistroViewModelTest {
         vm.actualizarConfirmacion("Clave12345")
     }
 
-    private fun usuarioAny() = UsuarioEntity(
-        nombre = "x", alias = "x", correo = "x", contrasenaHash = "x", contrasenaSalt = "x"
-    )
 
     @Test
     fun formularioVacioMuestraTodosLosErrores() {
@@ -78,51 +75,21 @@ class RegistroViewModelTest {
     }
 
     @Test
-    fun sinDaoNoSeRegistra() {
+    fun registraSinElegirRol() {
+        coEvery { repo.registrar(any()) } returns Perfil(7, "Ana Pérez", "anita", "ana@correo.cl", "CLIENTE")
         llenarFormularioValido()
-        vm.registrarUsuario()
-        assertEquals("No se pudo acceder a la base de datos", vm.mensaje.value)
+        vm.registrarUsuario(repo)
+        assertEquals("Usuario registrado correctamente", vm.mensaje.value)
+        coVerify { repo.registrar(Registro("Ana Pérez", "anita", "ana@correo.cl", "Clave12345")) }
     }
 
     @Test
-    fun registroExitosoGuardaElUsuarioConContrasenaCifrada() {
-        coEvery { dao.buscarPorCorreo(any()) } returns null
-        coEvery { dao.buscarPorAlias(any()) } returns null
-        coEvery { dao.insertarUsuario(any()) } returns 1L
-        vm.configurarDao(dao)
+    fun duplicadoSeInformaSinBorrarElFormulario() {
+        coEvery { repo.registrar(any()) } throws retrofit2.HttpException(retrofit2.Response.error<Unit>(
+            409, okhttp3.ResponseBody.create(null, "")))
         llenarFormularioValido()
-        vm.registrarUsuario()
-        esperar(vm.mensaje) { it == "Usuario registrado correctamente" }
-        coVerify {
-            dao.insertarUsuario(match { it.correo == "ana@correo.cl" && it.contrasenaHash != "Clave12345" && it.rol == "CLIENTE" })
-        }
-    }
-
-    @Test
-    fun correoRepetidoSeRechaza() {
-        coEvery { dao.buscarPorCorreo(any()) } returns usuarioAny()
-        vm.configurarDao(dao)
-        llenarFormularioValido()
-        vm.registrarUsuario()
-        esperar(vm.errorCorreo) { it == "Este correo ya está registrado" }
-    }
-
-    @Test
-    fun aliasRepetidoSeRechaza() {
-        coEvery { dao.buscarPorCorreo(any()) } returns null
-        coEvery { dao.buscarPorAlias(any()) } returns usuarioAny()
-        vm.configurarDao(dao)
-        llenarFormularioValido()
-        vm.registrarUsuario()
-        esperar(vm.errorAlias) { it == "Este alias ya está registrado" }
-    }
-
-    @Test
-    fun siLaBaseFallaSeInformaElError() {
-        coEvery { dao.buscarPorCorreo(any()) } throws RuntimeException("falla")
-        vm.configurarDao(dao)
-        llenarFormularioValido()
-        vm.registrarUsuario()
-        esperar(vm.mensaje) { it == "No se pudo completar el registro" }
+        vm.registrarUsuario(repo)
+        assertEquals("El correo o el alias ya está registrado", vm.mensaje.value)
+        assertEquals("anita", vm.alias.value)
     }
 }

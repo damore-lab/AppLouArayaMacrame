@@ -73,14 +73,14 @@ private val paletaColores = listOf(
 
 /**
  * Pantalla 10: solicitud de cotización.
- * La solicitud se guarda de inmediato con [guardar]; la animación de confirmación se muestra
- * un instante y luego se llama a [alTerminar] para pasar al historial.
+ * [guardar] confirma el éxito después de persistir la solicitud.
+ * Solo entonces se muestra la animación y se llama a [alTerminar] para abrir el historial.
  */
 @Composable
 fun CotizacionScreen(
-    usuarioId: Int,
+    usuarioId: Long,
     productoId: Int?,
-    guardar: (SolicitudEntity) -> Unit,
+    guardar: (SolicitudEntity, () -> Unit) -> Unit,
     volver: () -> Unit,
     alTerminar: () -> Unit = {}
 ) {
@@ -188,7 +188,6 @@ fun CotizacionScreen(
                     onClick = {
                         validar = true
                         if (ValidacionesComercio.cotizacionValida(evento, medidas, material, colores, fecha)) {
-                            enviada = true
                             guardar(
                                 SolicitudEntity(
                                     usuarioId = usuarioId,
@@ -200,7 +199,7 @@ fun CotizacionScreen(
                                     fecha = fecha.trim(),
                                     observaciones = observaciones.trim()
                                 )
-                            )
+                            ) { enviada = true }
                         }
                     }
                 )

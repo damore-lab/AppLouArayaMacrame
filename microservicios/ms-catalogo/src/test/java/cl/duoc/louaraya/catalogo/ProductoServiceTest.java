@@ -24,6 +24,9 @@ class ProductoServiceTest {
     @Mock
     ProductoRepository repositorio;
 
+    @Mock
+    cl.duoc.louaraya.catalogo.service.AlmacenImagenes imagenes;
+
     @InjectMocks
     ProductoService servicio;
 
@@ -55,7 +58,7 @@ class ProductoServiceTest {
     @Test
     void actualizarCambiaLosCampos() {
         Producto existente = ejemplo();
-        when(repositorio.findById(99L)).thenReturn(Optional.of(existente));
+        when(repositorio.buscarParaModificar(99L)).thenReturn(Optional.of(existente));
         when(repositorio.save(any(Producto.class))).thenAnswer(i -> i.getArgument(0));
         Producto nuevo = ejemplo();
         nuevo.setPrecio(70000);
@@ -66,7 +69,7 @@ class ProductoServiceTest {
     @Test
     void eliminarBorraElProductoExistente() {
         Producto existente = ejemplo();
-        when(repositorio.findById(99L)).thenReturn(Optional.of(existente));
+        when(repositorio.buscarParaModificar(99L)).thenReturn(Optional.of(existente));
         servicio.eliminar(99L);
         verify(repositorio).delete(existente);
     }
