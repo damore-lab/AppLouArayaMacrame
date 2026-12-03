@@ -97,12 +97,10 @@ Verificar la firma: `apksigner verify --print-certs app-release.apk` (herramient
 
 ## 6. Captura del APK firmado y .jks
 
-> Agregar las capturas reales en `docs/capturas/` y enlazarlas aquí (ver lista en `docs/PLAN_TRELLO_Y_GITHUB.md`).
-
-- APK generado y verificación de firma: `.apk%20foto.png`
+- APK generado y verificación de firma: `<.apk foto.png>`
 - Archivo `.jks` en el repositorio: `keystore/louaraya-release.jks` (alias `louaraya`)
 
-![APK firmado](.signin%20app.png)
+![APK-firmado](<.signin app.png>)
 
 
 ## 7. Trello
