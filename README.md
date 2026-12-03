@@ -100,7 +100,8 @@ Verificar la firma: `apksigner verify --print-certs app-release.apk` (herramient
 - APK generado y verificación de firma: `<.apk foto.png>`
 - Archivo `.jks` en el repositorio: `keystore/louaraya-release.jks` (alias `louaraya`)
 
-![APK-firmado](<.signin app.png>)
+![apk](<signin app.png>)
+
 
 
 ## 7. Trello
